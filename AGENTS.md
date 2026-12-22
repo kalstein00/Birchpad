@@ -16,15 +16,15 @@ These instructions apply to this fork and all its worktrees. Report progress and
 
 Read the requested issues and their comments before coding. The implementation requirements and acceptance checks are in the fork issues. No external instruction file is required.
 
-| Issue | Branch | Scope |
-|---|---|---|
-| [#1 Background Find All](https://github.com/kalstein00/Birchpad/issues/1) | `feat/background-find-all` | Stream ordered results and preserve interaction while searching. Keep existing matching semantics. |
-| [#2 Result scrollbars](https://github.com/kalstein00/Birchpad/issues/2) | `feat/search-results-scrollbars` | Add draggable scrollbars for wrapped and unwrapped virtual lists. |
-| [#3 Large-log performance](https://github.com/kalstein00/Birchpad/issues/3) | `perf/parallel-document-find-all` | Accelerate a single document while preserving #1 results and validating with #2. |
+| Issue | Scope |
+|---|---|
+| [#1 Background Find All](https://github.com/kalstein00/Birchpad/issues/1) | Stream ordered results and preserve interaction while searching. Keep existing matching semantics. |
+| [#2 Result scrollbars](https://github.com/kalstein00/Birchpad/issues/2) | Add draggable scrollbars for wrapped and unwrapped virtual lists. |
+| [#3 Large-log performance](https://github.com/kalstein00/Birchpad/issues/3) | Accelerate a single document while preserving #1 results and validating with #2. |
 
-1. Check `git status --short --branch`, `git remote -v`, `git worktree list` and existing branches. Preserve user changes. Record the baseline commit. Read CONTRIBUTING.md, relevant ADRs, pinned toolchain, CI and any applicable nested instructions.
-2. When asked for all three, work in issue order. Reuse existing work. Start #1 and #2 independently from the fork's default branch. Base #3 on the verified #1 commit or its merged version. Keep separate focused commits. Verify #1 and #2 independently and test their combined behavior with #3 in a temporary local integration worktree.
-3. For implementation of #1 and #2, push only the corresponding feature branches to the verified fork after validation unless the user requests local-only work. Use explicit head and destination refs. Keep #3 local until separately requested. Save any review descriptions as local Markdown outside the repository. Never treat a local draft as permission to create a GitHub Draft PR.
+1. Check `git status --short`. Preserve user changes. Record the baseline commit. Read CONTRIBUTING.md, relevant ADRs, pinned toolchain, CI and any applicable nested instructions.
+2. When asked for all three, work in issue order. Reuse existing work. Keep #1 and #2 independent. Build #3 on the verified implementation of #1. Keep separate focused commits. Verify #1 and #2 independently and test their combined behavior with #3 locally.
+3. For implementation of #1 and #2, push only the validated changes for those issues to the verified fork unless the user requests local-only work. Use explicit head and destination refs. Keep #3 local until separately requested. Save any review descriptions as local Markdown outside the repository. Never treat a local draft as permission to create a GitHub Draft PR.
 
 ## Engineering and validation
 
