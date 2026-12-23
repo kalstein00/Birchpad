@@ -6,11 +6,22 @@ version's release notes from its section here.
 
 ## [Unreleased]
 
+## [0.9.5-kalstein.2] - 2026-12-23
+
 ### Added
 
+- Click the × beside a search heading to remove just that search. Press Escape in the
+  results panel to hide it and return focus to the editor.
 - Select multiple search result lines with Ctrl/Cmd-click, Shift-click or Shift+Up/Down;
   Ctrl/Cmd+A selects all results (including folded groups), and Ctrl/Cmd+C copies
   their displayed line text in result order without headings or line-number prefixes.
+
+### Fixed
+
+- Clear discards pending results and progress. Find All limits queued rows during dense
+  searches and checks for cancellation while grouping matches.
+- Wrapped rows keep their heights when scrolling or stopping a search. CRLF previews
+  preserve the full navigation target, and F4 visits each match once across batches.
 
 ## [0.9.5] - 2026-12-20
 
@@ -1260,7 +1271,8 @@ The first release: a Notepad++-like editor for Windows, Linux and macOS.
   entirely (`updates.mode = "off"`).
 - Nightly builds of `main` on the nightly channel.
 
-[Unreleased]: https://github.com/SecurityTrip/Birchpad/compare/v0.9.5...HEAD
+[Unreleased]: https://github.com/kalstein00/Birchpad/compare/fork-0.9.5-kalstein.2...HEAD
+[0.9.5-kalstein.2]: https://github.com/kalstein00/Birchpad/compare/fork-0.9.5-kalstein.1...fork-0.9.5-kalstein.2
 [0.9.5]: https://github.com/SecurityTrip/Birchpad/compare/v0.9.4...v0.9.5
 [0.9.4]: https://github.com/SecurityTrip/Birchpad/compare/v0.9.3...v0.9.4
 [0.9.3]: https://github.com/SecurityTrip/Birchpad/compare/v0.9.2...v0.9.3
