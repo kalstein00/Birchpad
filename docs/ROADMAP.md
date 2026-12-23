@@ -138,8 +138,10 @@ What Phase 1 left for later is marked *(from Phase 1)* in the phases below.
       other files written back in their own encoding; Stop
       ([ADR 0024](adr/0024-find-in-files.md))
 - [x] Search results panel: Find All in Current Document and in All Opened Documents, searches
-      stacked and foldable, F4 / Shift+F4 through the results, F7 to show or hide it; Delete
-      removes the selected result, and a right-click menu copies, folds and clears.
+      stacked and foldable, F4 / Shift+F4 through the results, F7 to show or hide the panel.
+      Escape in the results hides the panel and keeps the history. Click × beside a search
+      heading to remove that search, or Clear to remove them all. Delete removes the selected
+      result, and a right-click menu copies, folds and clears.
       In the current document, open a match while the search continues or press Stop to
       keep just the results shown so far
       ([ADR 0022](adr/0022-search-modes-and-the-find-panel.md))
@@ -1290,6 +1292,11 @@ as revision 1 did (105 drawn). With ELK it draws 67. What it showed:
       narrow dialogs, print scrolling and missing translations.
 - [x] Release 0.9.5: finalize the changelog and crate versions.
 - [ ] Check the 0.9.5 draft artifacts against the [release checklist](release-checklist.md) before publishing.
+
+### Release 0.9.6
+
+- [x] Multi-select and copy search result lines (Ctrl/Cmd-click, Shift-click, Ctrl/Cmd+A/C),
+      including folded results when selecting all ([#112](https://github.com/SecurityTrip/Birchpad/issues/112)).
 
 ### Release 1.0.0
 

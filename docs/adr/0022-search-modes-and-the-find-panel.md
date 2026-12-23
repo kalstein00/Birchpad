@@ -65,9 +65,12 @@ tabs: Find, Replace, Find in Files and Mark. Phase 3 brings Birchpad to that.
   the search is limited to a selection. The first hit can be opened immediately. Later hits
   on the same line extend the row already shown.
 - For full documents of at least 1 MiB, Find All can search complete lines in parallel.
-  A 32 KiB first block precedes blocks of about 1 MiB, extended through the line break.
-  A shared pool uses up to eight workers. Each search limits outstanding input to 8 MiB
-  and reads independent reply slots in order, including blocks without hits.
+  Blocks target 32 KiB first and 1 MiB thereafter, ending at a line break or EOF.
+  Each block stops after at most 512 lines. A shared pool uses up to eight workers.
+  Each search limits outstanding input to 8 MiB and holds one reply per worker,
+  at most 4,096 queued rows before delivery to the bounded UI channel. Workers group
+  matches as they scan, checking cancellation between matches. Replies are read
+  in order, including blocks without hits.
   The original matcher handles selections, whole-word literals, very long lines,
   the one-row-per-match setting (also excluded from caching), and
   patterns that may be empty, span lines or depend on document context. The regex
@@ -83,8 +86,11 @@ tabs: Find, Replace, Find in Files and Mark. Phase 3 brings Birchpad to that.
   running. A matcher call already in progress may return after cancellation. Only the latest
   pending request waits for the worker, and cancelled work cannot update a newer search.
 - Batches enter the list ahead of older searches without changing the selected or top
-  visible row. Purge for Every Search applies once, when the search starts.
-- Searches stack, the newest on top, until Clear; a search or a document folds when clicked.
+  visible row. Wrapped scrolling uses height estimates for incoming rows, including
+  when the search is stopped. Purge for Every Search applies once, when the search starts.
+- Searches stack, the newest on top. Clear also discards results and progress from
+  requests submitted before the click, including pending References and Find in Files
+  listings. Clicking a search or a document folds it.
   Drag the vertical scrollbar to move through results. With Wrap Long Lines off, the
   horizontal scrollbar reaches the rest of a wide preview. Turning wrapping on returns
   to the left edge. The toolbar stays fixed above both virtual lists.
@@ -92,15 +98,29 @@ tabs: Find, Replace, Find in Files and Mark. Phase 3 brings Birchpad to that.
   that limit, the excerpt begins about 4 KiB before it. Copy and Find in These Search
   Results use the preview. Matches outside it count but have no visible highlight.
   Navigation keeps the source byte offset even when the preview starts mid-line.
+  In per-match mode, Find All in Current Document creates a row from each source
+  range before clipping highlights. Even empty matches and matches beyond the
+  first preview remain separate F4 destinations across batch boundaries.
 - **Going to a result:** double-click or Enter, and F4 / Shift+F4 from anywhere, which walk the
   lines and wrap around. The result's tab comes forward and its first match on the line is
   selected. Results keep the line number and the offsets in the line, as Notepad++ does, so an
-  edit above a match moves it away from its result. F7 shows or hides the panel.
-- **Removing results**, which Notepad++ cannot do: Delete, or Remove in the right-click menu,
+  edit above a match moves it away from its result. F7 shows or hides the panel. When the
+  results have focus, Escape hides the panel and returns focus to the active editor.
+  Reopening the panel shows the same history.
+- **Removing results:** the × beside a search heading removes just that search, even when
+  folded. Removing a running search stops it. Removing an older search leaves the running
+  one alone. Delete, or Remove in the right-click menu,
   takes the selected line, document or search out of the list. A document without lines left
   goes with it, and a search without documents left; the heading counts only what is still
-  listed ("of N searched" stays). The menu also has Copy Selected Line, Copy Selected Pathname,
+  listed ("of N searched" stays). Remove and Delete act on one selected row only.
+  The menu also has Copy Selected Lines, Copy Selected Pathname,
   Fold All, Unfold All and Clear All, as Notepad++'s has.
+- **Copying results:** Ctrl/Cmd-click toggles line selection, Shift-click or Shift+Up/Down
+  selects a range of matching lines, and Ctrl/Cmd+A unfolds and selects all matching lines
+  across the result history. Ctrl/Cmd+C and Copy Selected Lines copy previews in panel order,
+  without headers, paths or line-number prefixes. The per-line/per-match preference still
+  controls the rows copied; preview length is unchanged. Folding, removal and a new search
+  reset selection rather than retaining stale row indices.
 
 ### Incremental search
 

@@ -449,6 +449,45 @@ fn navigate_the_first_hit_before_later_hits_arrive(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
+fn per_match_navigation_is_independent_of_batch_boundaries(cx: &mut TestAppContext) {
+    use birchpad::search_results::{FileResults, ResultLocation};
+    use birchpad_core::Rope;
+    use birchpad_core::search::match_hits;
+
+    let (workspace, cx) = open_workspace(cx);
+    cx.update(|_, cx| {
+        cx.global_mut::<birchpad::app_state::AppState>()
+            .settings
+            .searching
+            .one_entry_per_line = false;
+    });
+    let panel = workspace.read_with(cx, |ws, _| ws.search_results.clone());
+    let text = Rope::from_str(&format!("xx{}x", "a".repeat(19998)));
+    let hits = [0..1, 1..2, 20000..20001];
+    for ends in [&[1, 3][..], &[1, 2, 3], &[3]] {
+        panel.update(cx, |p, cx| {
+            p.purge = true;
+            let file =
+                FileResults::new(ResultLocation::File("log".into()), "log".into(), vec![], 0);
+            let token = p.begin("x", file, cx);
+            let mut start = 0;
+            for &end in ends {
+                p.append(&token, match_hits(&text, &hits[start..end]), cx);
+                start = end;
+            }
+            assert_eq!(p.finish(&token, None, cx), Some(3));
+            for (i, expected) in hits.iter().enumerate() {
+                let row = p.line_hit(i + 2).expect("one row per match");
+                assert_eq!(&row.target, expected, "partition {ends:?}");
+                assert_eq!(row.matches, 1);
+                assert_eq!(&row.text[row.highlights[0].clone()], "x");
+            }
+            assert!(p.line_hit(5).is_none());
+        });
+    }
+}
+
+#[gpui_kit::test]
 fn deleting_a_single_match_keeps_later_matches_on_its_line(cx: &mut TestAppContext) {
     use birchpad::search_results::{FileResults, ResultLocation};
     use birchpad_core::Rope;
@@ -662,6 +701,96 @@ fn find_all_lists_lines_and_f4_walks_them(cx: &mut TestAppContext) {
     );
     cx.simulate_keystrokes("shift-f4");
     assert_eq!(active(cx), ("new 1".to_owned(), 8, 11));
+}
+
+#[gpui_kit::test]
+fn escape_only_hides_focused_results_and_returns_to_the_editor(cx: &mut TestAppContext) {
+    let (workspace, cx) = open_workspace(cx);
+    let panel = workspace.read_with(cx, |ws, _| ws.search_results.clone());
+    cx.simulate_keystrokes("f7 escape");
+    assert!(
+        panel.read_with(cx, |p, _| p.visible),
+        "Escape in the editor"
+    );
+    panel.update_in(cx, |p, window, cx| window.focus(&p.focus_handle, cx));
+    cx.simulate_keystrokes("shift-escape");
+    assert!(panel.read_with(cx, |p, _| p.visible));
+    cx.simulate_keystrokes("escape");
+    assert!(!panel.read_with(cx, |p, _| p.visible));
+    cx.simulate_input("back");
+    assert_eq!(active_text(&workspace, cx), "back");
+
+    cx.simulate_keystrokes("f7");
+    panel.update_in(cx, |p, window, cx| window.focus(&p.focus_handle, cx));
+    cx.simulate_keystrokes("tab");
+    panel.update_in(cx, |p, window, cx| {
+        assert!(p.focus_handle.contains_focused(window, cx));
+        assert!(!p.focus_handle.is_focused(window));
+    });
+    cx.simulate_keystrokes("escape");
+    assert!(!panel.read_with(cx, |p, _| p.visible));
+    cx.simulate_input(" again");
+    assert_eq!(active_text(&workspace, cx), "back again");
+}
+
+#[gpui_kit::test]
+fn enter_on_a_heading_button_does_not_open_the_selected_line(cx: &mut TestAppContext) {
+    use gpui_kit::{KeyDownEvent, KeyUpEvent, Keystroke};
+    let (workspace, cx) = open_workspace(cx);
+    cx.simulate_input("first second");
+    for pattern in ["first", "second"] {
+        search_for(&workspace, pattern, FindOptions::default(), cx);
+        act(
+            &workspace,
+            FindBarEvent::FindAll {
+                all_documents: false,
+            },
+            cx,
+        );
+        cx.run_until_parked();
+    }
+    let panel = workspace.read_with(cx, |ws, _| ws.search_results.clone());
+    panel.update_in(cx, |p, window, cx| window.focus(&p.focus_handle, cx));
+    // Select the first match, then tab past Clear and Close to the first ×.
+    cx.simulate_keystrokes("down down down tab tab tab");
+    let keystroke = Keystroke::parse("enter").unwrap();
+    cx.simulate_event(KeyDownEvent {
+        keystroke: keystroke.clone(),
+        is_held: false,
+        prefer_character_input: false,
+    });
+    cx.simulate_event(KeyUpEvent { keystroke });
+    cx.run_until_parked();
+    let shown = panel.read_with(cx, |p, _| p.rows_text());
+    assert_eq!(shown.len(), 3);
+    assert!(shown[0].contains("first"));
+    assert_eq!(selection(&workspace, cx), (12, 12));
+}
+
+#[gpui_kit::test]
+fn copy_all_search_results_and_paste_into_a_new_document(cx: &mut TestAppContext) {
+    let (workspace, cx) = open_workspace(cx);
+    cx.simulate_input("foo first\nother\nfoo second");
+    search_for(&workspace, "foo", FindOptions::default(), cx);
+    act(
+        &workspace,
+        FindBarEvent::FindAll {
+            all_documents: false,
+        },
+        cx,
+    );
+    workspace.update_in(cx, |workspace, window, cx| {
+        let focus = workspace.search_results.read(cx).focus_handle.clone();
+        window.focus(&focus, cx);
+    });
+    cx.run_until_parked();
+    cx.simulate_keystrokes(&secondary("a"));
+    cx.simulate_keystrokes(&secondary("c"));
+    let copied = cx.update(|_, cx| cx.read_from_clipboard().and_then(|item| item.text()));
+    assert_eq!(copied.as_deref(), Some("foo first\nfoo second"));
+    cx.simulate_keystrokes(&secondary("n"));
+    cx.simulate_keystrokes(&secondary("v"));
+    assert_eq!(active_text(&workspace, cx), "foo first\nfoo second");
 }
 
 #[gpui_kit::test]

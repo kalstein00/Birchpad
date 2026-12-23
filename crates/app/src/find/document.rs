@@ -5,7 +5,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
-use birchpad_core::search::{LineHit, Query, SearchError, Searcher, line_hits};
+use birchpad_core::search::{LineHit, Query, SearchError, Searcher, line_hits, match_hits};
 use birchpad_core::{RevisionId, Rope};
 use futures::{SinkExt, StreamExt, channel::mpsc};
 use gpui_kit::{AnyWindowHandle, App, AppContext as _, Context, Entity, WeakEntity, Window};
@@ -145,8 +145,8 @@ impl Workspace {
             .update(cx, |panel, cx| panel.begin(pattern, file, cx));
         let pending_status = format!("{}: …", t!("find.find-all"));
         self.report(Some(pending_status.clone()), false, cx);
-        // Per-match display can expand a single grouped row into thousands
-        // of UI rows. Keep the original 512-match budget in that mode.
+        // Per-match display needs the original ranges before preview clipping.
+        // Keep the original 512-match budget in that mode.
         let grouped = cx
             .try_global::<birchpad_ui::AppState>()
             .is_none_or(|s| s.settings.searching.one_entry_per_line);
@@ -286,20 +286,15 @@ impl Workspace {
                         Ok(rows) => rows,
                         Err(error) => return Some(error),
                     };
-                    let mut rows = rows.into_iter();
-                    while rows.len() != 0 {
-                        if job.cancel.load(Ordering::Relaxed)
-                            || sender
-                                .send(rows.by_ref().take(512).collect())
-                                .await
-                                .is_err()
-                        {
-                            return None;
-                        }
-                        #[cfg(feature = "test-support")]
-                        if let Some(resume) = pause.take() {
-                            let _ = resume.await;
-                        }
+                    if rows.is_empty() {
+                        continue;
+                    }
+                    if job.cancel.load(Ordering::Relaxed) || sender.send(rows).await.is_err() {
+                        return None;
+                    }
+                    #[cfg(feature = "test-support")]
+                    if let Some(resume) = pause.take() {
+                        let _ = resume.await;
                     }
                 }
                 return None;
@@ -313,7 +308,11 @@ impl Workspace {
                 Box::new(batches)
             };
             for matches in batches {
-                let lines = line_hits(&job.text, &matches);
+                let lines = if job.grouped {
+                    line_hits(&job.text, &matches)
+                } else {
+                    match_hits(&job.text, &matches)
+                };
                 if sender.send(lines).await.is_err() {
                     break;
                 }
