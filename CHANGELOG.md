@@ -6,6 +6,15 @@ version's release notes from its section here.
 
 ## [Unreleased]
 
+## [0.9.5-kalstein.3] - 2026-12-25
+
+### Added
+
+- Open oversized text files in read-only tabs. Browse the first page while the line index
+  builds, jump to distant lines, and refresh when the source changes.
+- Search in both directions and navigate Find All results while the scan runs. Log tabs
+  support case-sensitive exact text and line-local regular expressions up to 128 KiB per line.
+
 ## [0.9.5-kalstein.2] - 2026-12-23
 
 ### Added
