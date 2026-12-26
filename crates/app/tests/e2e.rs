@@ -508,6 +508,7 @@ fn indexed_log_navigation_handles_small_and_multigigabyte_sources() {
         &["huge.log"],
         r#"
         [[step]]
+        wait_for_log_index = true
         log_line = 3
         [[step]]
         report = "distant.json"
@@ -548,6 +549,9 @@ fn indexed_log_navigation_handles_small_and_multigigabyte_sources() {
         assert_eq!(report["log_lines"], total, "{name}");
         let i = report["active"].as_u64().unwrap() as usize;
         assert_eq!(report["tabs"][i]["text"], text);
+        if name == "end" {
+            assert_eq!(report["tabs"][i]["caret"], text.len());
+        }
     }
 }
 
@@ -697,6 +701,18 @@ fn log_find_all_navigates_beyond_two_gibibytes() {
     assert!(far["results"][0].as_str().unwrap().contains("3 hits"));
     assert_eq!(far["results"].as_array().unwrap().len(), 4);
     assert_eq!(run.get("back.json")["log_line"], 1);
+}
+
+#[test]
+fn quick_print_rejects_a_log_and_exits_without_a_quit_command() {
+    let install = Install::new();
+    fs::File::create(install.path("large.log"))
+        .unwrap()
+        .set_len(birchpad_io::MAX_FILE_SIZE + 1)
+        .unwrap();
+    install.run(&["-multiInst", "-quickPrint", "large.log"], "step = []");
+    let stderr = fs::read_to_string(install.path("stderr.txt")).unwrap();
+    assert!(stderr.contains("Whole-file printing"), "{stderr}");
 }
 
 #[test]

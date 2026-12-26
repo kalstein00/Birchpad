@@ -2039,6 +2039,8 @@ diagrams:
   zoom-fit: "Ajuster"
   zoom-fit-page: "Page"
 io:
+  log-match-too-long: "Cette correspondance dépasse 128 Kio et ne peut pas être sélectionnée dans le journal."
+  log-source-changed: "Le fichier a changé. Actualisez pour lire la nouvelle version."
   already-exists: "{path} existe déjà"
   cannot-change: "impossible de modifier {path} : {reason}"
   cannot-read: "impossible de lire {path} : {reason}"
@@ -2125,6 +2127,7 @@ update:
   untrusted: "le manifeste de mise à jour n'est pas signé avec une clé à laquelle ce Birchpad fait confiance"
 
 large-file:
+  output-selection: "Sélectionnez du texte à imprimer dans le journal en lecture seule. L’impression du fichier entier et l’exportation HTML sont indisponibles."
   title: "Gros fichier (lecture seule)"
   open-failed: "Impossible de lire le journal : {error}"
   query: "Chercher (sensible à la casse)"
@@ -2132,10 +2135,11 @@ large-file:
   searching: "Recherche…"
   match: "Résultat à l’octet {offset}"
   no-match: "Aucune correspondance dans la plage."
+  saving: "Enregistrement de ce fichier en cours. Réessayez une fois terminé."
+  search-again: "Relancez la recherche dans les fichiers en gardant ce journal ouvert."
   invalid-offset: "Saisissez une position en octets dans le fichier."
   range: "Octets {start}–{end} sur {size} (fin exclue)"
   find-next: "Rechercher le suivant"
-  source-changed: "Le fichier a changé. Actualisez pour lire la nouvelle version."
   invalid-query: "Saisissez de 1 à {max} octets de texte à rechercher."
   regular-only: "Seuls les fichiers ordinaires peuvent être ouverts dans cette visionneuse."
   loading: "Lecture de la première page…"

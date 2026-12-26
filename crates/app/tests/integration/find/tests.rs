@@ -510,7 +510,7 @@ fn changed_log_fails_a_running_scan_and_retires_history_after_refresh(cx: &mut T
     cx.run_until_parked();
     panel.read_with(cx, |p, _| {
         assert!(!p.running());
-        assert!(p.rows_text()[0].contains(&birchpad_i18n::t!("large-file.source-changed")));
+        assert!(p.rows_text()[0].contains(&birchpad_i18n::t!("io.log-source-changed")));
         assert!(p.line_hit(3).is_none());
     });
     assert_eq!(active_text(&workspace, cx), "");
@@ -1088,6 +1088,46 @@ fn hiding_results_and_switching_tabs_keep_the_original_source(cx: &mut TestAppCo
     });
     cx.simulate_keystrokes("f4 f4");
     assert_eq!(selection(&workspace, cx), (6, 9));
+}
+
+#[gpui_kit::test]
+fn log_fragments_are_skipped_and_counted_in_all_open_documents(cx: &mut TestAppContext) {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("events.log");
+    std::fs::write(&path, format!("needle\n{}needle", "line\n".repeat(30_000))).unwrap();
+    let (workspace, cx) = open_workspace(cx);
+    workspace.update_in(cx, |ws, window, cx| {
+        ws.dispatch(
+            &birchpad_commands::Invocation::with_args(
+                "file.open-large",
+                serde_json::json!({"path":path}),
+            ),
+            window,
+            cx,
+        )
+        .unwrap();
+        ws.new_file(window, cx);
+    });
+    cx.run_until_parked();
+    cx.simulate_input("unsaved needle");
+    search_for(&workspace, "needle", FindOptions::default(), cx);
+    let status = act(
+        &workspace,
+        FindBarEvent::FindAll {
+            all_documents: true,
+        },
+        cx,
+    );
+    assert_eq!(
+        status.as_deref(),
+        Some("Find All: 1 hit; 1 read-only file skipped")
+    );
+    workspace.read_with(cx, |ws, cx| {
+        let rows = ws.search_results.read(cx).rows_text();
+        assert!(rows[0].ends_with("1 read-only file skipped"));
+        assert!(rows.last().unwrap().contains("unsaved needle"));
+        assert!(!rows.iter().any(|row| row.contains("events.log")));
+    });
 }
 
 #[gpui_kit::test]

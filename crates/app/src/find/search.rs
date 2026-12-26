@@ -254,11 +254,17 @@ impl Workspace {
             return;
         }
         let views = self.document_views(cx);
-        let searched = views.len();
+        let mut searched = 0;
+        let mut skipped = 0;
         let mut files = Vec::new();
         for view in views {
             let view = view.read(cx);
             let buffer = view.buffer.read(cx);
+            if buffer.log_source().is_some() {
+                skipped += 1;
+                continue;
+            }
+            searched += 1;
             let text = view.text(cx);
             let matches = searcher.find_all_in(text, 0..text.len());
             if matches.is_empty() {
@@ -277,19 +283,19 @@ impl Workspace {
         if self.report_failure(&searcher, cx) {
             return;
         }
-        let run = SearchRun::new(&query.pattern, files, searched);
+        let mut run = SearchRun::new(&query.pattern, files, searched);
         let hits: usize = run.files.iter().map(|file| file.hits).sum();
+        let mut message = format!("{}: {}", t!("find.find-all"), plural(hits, "hit", "hits"));
+        if skipped > 0 {
+            let files = birchpad_i18n::plural("plural.read-only-files", skipped);
+            let notice = t!("find-in-files.skipped", files = files);
+            message.push_str(&format!("; {notice}"));
+            // The Find panel may close automatically. Keep the omission visible in history.
+            run = run.with_status(notice);
+        }
         self.search_results
             .update(cx, |results, cx| results.add(run, cx));
-        self.report(
-            Some(format!(
-                "{}: {}",
-                t!("find.find-all"),
-                plural(hits, "hit", "hits")
-            )),
-            hits == 0,
-            cx,
-        );
+        self.report(Some(message), hits == 0, cx);
         cx.notify();
     }
 
@@ -354,12 +360,24 @@ impl Workspace {
                 buffer,
                 revision,
                 group,
+            }
+            | ResultLocation::LogFile {
+                buffer,
+                revision,
+                group,
             } => {
                 if group.upgrade().is_none() {
                     return;
                 }
+                let file_match = matches!(location, ResultLocation::LogFile { .. });
                 let Some((buffer, revision)) = buffer.upgrade().zip(revision.upgrade()) else {
-                    self.report(Some(t!("large-file.source-changed")), true, cx);
+                    let message = if !file_match {
+                        t!("io.log-source-changed")
+                    } else {
+                        t!("large-file.search-again")
+                    };
+                    birchpad_ui::report_warning(message.clone(), window, cx);
+                    self.report(Some(message), true, cx);
                     return;
                 };
                 let Some(log) = self.logs.get(&buffer.entity_id()).cloned() else {
@@ -377,7 +395,16 @@ impl Workspace {
                 };
                 self.activate_view(&view, window, cx);
                 log.update(cx, |log, cx| {
-                    log.reveal_result(&view, target, group.clone(), cx)
+                    if file_match {
+                        let jump = crate::large_file::Target::FileMatch {
+                            line,
+                            target,
+                            group: group.clone(),
+                        };
+                        log.navigate(&view, jump, cx);
+                    } else {
+                        log.reveal_result(&view, target, group.clone(), cx);
+                    }
                 });
                 return;
             }
@@ -408,6 +435,12 @@ impl Workspace {
                 view
             }
         };
+        if view.read(cx).buffer.read(cx).log_source().is_some() {
+            let message = t!("large-file.search-again");
+            birchpad_ui::report_warning(message.clone(), window, cx);
+            self.report(Some(message), true, cx);
+            return;
+        }
         view.update(cx, |view, cx| view.select_in_line(line, target, cx));
         let focus = view.read(cx).focus_handle.clone();
         window.focus(&focus, cx);

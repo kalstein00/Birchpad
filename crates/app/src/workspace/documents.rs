@@ -98,9 +98,40 @@ impl Workspace {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let view = self.open_path_with(path, false, window, cx);
+        let Some(view) = self.open_file_view(path, false, window, cx) else {
+            return;
+        };
         let target = birchpad_cli::CaretTarget::LineColumn { line, column: 1 };
-        view.update(cx, |view, cx| view.set_caret_target(target, cx));
+        self.set_open_target(&view, target, cx);
+    }
+
+    fn open_file_view(
+        &mut self,
+        path: &Path,
+        read_only: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Option<Entity<EditorView>> {
+        if Self::oversized(path) {
+            self.open_log(path.to_owned(), window, cx)
+        } else {
+            Some(self.open_path_with(path, read_only, window, cx))
+        }
+    }
+
+    fn set_open_target(
+        &self,
+        view: &Entity<EditorView>,
+        target: birchpad_cli::CaretTarget,
+        cx: &mut Context<Self>,
+    ) {
+        if let Some(log) = self.logs.get(&view.read(cx).buffer.entity_id()) {
+            log.update(cx, |log, cx| {
+                log.navigate(view, crate::large_file::Target::Caret(target), cx)
+            });
+        } else {
+            view.update(cx, |view, cx| view.set_caret_target(target, cx));
+        }
     }
 
     /// MISC > Session file ext. and Workspace file ext.: a file with one of them opens as a
@@ -168,6 +199,18 @@ impl Workspace {
         if command_line.quick_print {
             for view in &views {
                 self.activate_view(view, window, cx);
+                // A previous selection in an already open log is not a
+                // request to print that selection from the command line.
+                if self.log_active(cx) {
+                    let message = t!("large-file.output-selection");
+                    eprintln!("{message}");
+                    // The startup command runs before the window's notification
+                    // layer exists. A forwarded request also needs a visible error.
+                    cx.defer_in(window, move |_, window, cx| {
+                        report_error(&anyhow::anyhow!(message), window, cx);
+                    });
+                    continue;
+                }
                 let source = match crate::print::PrintSource::active(self, cx) {
                     Ok(source) => source,
                     Err(error) => {
@@ -238,14 +281,15 @@ impl Workspace {
                 self.add_workspace_folder(path, window, cx);
                 continue;
             }
-            if Self::oversized(path) {
-                self.open_log(path.to_owned(), window, cx);
-                views.extend(self.active_view(cx));
+            let Some(view) = self.open_file_view(path, command_line.read_only, window, cx) else {
                 continue;
-            }
-            let view = self.open_path_with(path, command_line.read_only, window, cx);
+            };
             if let Some(target) = target {
-                view.update(cx, |view, cx| view.set_caret_target(target, cx));
+                self.set_open_target(&view, target, cx);
+            }
+            if view.read(cx).buffer.read(cx).log_source().is_some() {
+                views.push(view);
+                continue;
             }
             if let Some(language) = language {
                 let buffer = view.read(cx).buffer.clone();
