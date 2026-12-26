@@ -9,7 +9,8 @@
 //!
 //! Select result lines with Ctrl/Cmd-click or Shift-click (or Shift+Up/Down). Ctrl/Cmd+A
 //! selects all result lines, and Ctrl/Cmd+C copies their previews in panel order.
-//! Delete removes a single selected line, document or search from the list; the right-click menu
+//! Escape hides the panel. The × on a search removes that group. Delete removes a single
+//! selected line, document or search from the list; the right-click menu
 //! does too, and copies the selected lines or path, folds and unfolds everything, clears the
 //! list, and searches the lines of a search again (Find in These Search Results...), which
 //! lists what it finds as a search of its own.
@@ -691,7 +692,8 @@ impl SearchResults {
     fn track_width(&mut self, range: Range<usize>) {
         for i in range {
             let width = match self.rows[i] {
-                Row::Run(r) => self.runs[r].title().width(),
+                // Allow for the fold arrow and the remove button.
+                Row::Run(r) => self.runs[r].title().width() + 5,
                 Row::File(r, f) => self.runs[r].files[f].name.width() + 12,
                 Row::Line(r, f, l) => {
                     let hit = &self.runs[r].files[f].lines[l];
@@ -1077,6 +1079,16 @@ impl SearchResults {
         true
     }
 
+    /// The visible list area in window coordinates, for scripted pointer input.
+    #[cfg(feature = "test-support")]
+    pub fn viewport(&self) -> Bounds<Pixels> {
+        if self.wrap {
+            self.list_state.viewport_bounds()
+        } else {
+            self.scroll.0.borrow().base_handle.bounds()
+        }
+    }
+
     /// Horizontal overflow in logical pixels after layout.
     #[cfg(feature = "test-support")]
     pub fn horizontal_range(&self) -> f32 {
@@ -1101,7 +1113,7 @@ impl SearchResults {
             .collect()
     }
 
-    fn on_key_down(&mut self, event: &KeyDownEvent, _: &mut Window, cx: &mut Context<Self>) {
+    fn on_key_down(&mut self, event: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
         let keystroke = &event.keystroke;
         let modifiers = keystroke.modifiers;
         let key = keystroke.key.as_str();
@@ -1125,6 +1137,11 @@ impl SearchResults {
         }
         let last = self.rows.len().saturating_sub(1);
         match key {
+            "escape" => {
+                cx.stop_propagation();
+                cx.emit(SearchResultsEvent::Close);
+                return;
+            }
             // An empty list has no row to select.
             "down" | "up" if self.rows.is_empty() => {}
             "down" | "up" => {
@@ -1135,7 +1152,8 @@ impl SearchResults {
                 };
                 self.select_line(index, false, modifiers.shift);
             }
-            "enter" => {
+            // A focused button activates on key-up. Opening a line here would steal focus.
+            "enter" if self.focus_handle.is_focused(window) => {
                 if let Some(index) = self.selected
                     && let Some(row) = self.rows.get(index).copied()
                 {
@@ -1178,8 +1196,14 @@ impl SearchResults {
         let id = self.runs[row.run()].id;
         let selected = self.selection.contains(&index);
         let wrap = self.wrap;
+        // A batch can replace the row under a pressed × before mouse-up.
+        // Keep the pending press on the search, including its clickable parent.
+        let row_id = match row {
+            Row::Run(_) => ("search-run", id),
+            _ => ("search-result", index),
+        };
         let base = div()
-            .id(("search-result", index))
+            .id(row_id)
             .debug_selector(move || format!("search-result-{index}"))
             .text_size(px(13.))
             .w_full()
@@ -1241,15 +1265,45 @@ impl SearchResults {
         match row {
             Row::Run(r) => {
                 let run = &self.runs[r];
-                base.pl_1()
+                let heading = base
+                    .pl_1()
+                    .flex_row()
+                    .items_center()
                     .bg(if selected {
                         birchpad_widgets::theme::paint(birchpad_widgets::theme::ui().selected)
                     } else {
                         birchpad_widgets::theme::paint(birchpad_widgets::theme::ui().heading)
                     })
                     .font_weight(FontWeight::SEMIBOLD)
-                    .child(format!("{}{}", fold(run.collapsed), run.title()))
-                    .context_menu(menu)
+                    .child(div().flex_none().w(px(16.)).child(fold(run.collapsed)))
+                    .child(
+                        Button::new(("remove-search", id))
+                            .xsmall()
+                            .ghost()
+                            .icon(IconName::Close)
+                            .tooltip(t!("search-results.remove"))
+                            .on_click(cx.listener(move |this, _, window, cx| {
+                                cx.stop_propagation();
+                                if let Some(index) = this.current_index(index, row, id) {
+                                    window.focus(&this.focus_handle, cx);
+                                    this.remove(index, cx);
+                                }
+                            })),
+                    )
+                    .child(run.title());
+                // The menu stays at the pointer. Keep its positional ID out of the
+                // heading's parent path so reindexing cannot cancel a press on ×.
+                div()
+                    .relative()
+                    .w_full()
+                    .child(
+                        div()
+                            .absolute()
+                            .inset_0()
+                            .id(("search-result", index))
+                            .context_menu(menu),
+                    )
+                    .child(heading)
                     .into_any_element()
             }
             Row::File(r, f) => {
