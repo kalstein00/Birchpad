@@ -6,6 +6,17 @@ version's release notes from its section here.
 
 ## [Unreleased]
 
+## [0.9.5-kalstein.4] - 2026-12-26
+
+### Fixed
+
+- Protect open logs from overwrites through saves, backups, Replace in Files and HTML
+  export, including hard links and files that were rotated and refreshed.
+- Open Find in Files results in the matching log tab. Reject stale results after a refresh.
+  Find All in All Opened Documents now reports how many read-only logs it skipped.
+- Honor command-line positions and move to the end of the file with Ctrl+End.
+- Keep selection printing available and explain when whole-file output is unavailable.
+
 ## [0.9.5-kalstein.3] - 2026-12-25
 
 ### Added
