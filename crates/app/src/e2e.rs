@@ -20,6 +20,8 @@
 //! find_all = "x"                 # Find All in Current Document
 //! report = "submitted.json"      # optional report before returning to the event loop
 //! [[step]]
+//! click_result = [80, 50]        # logical pixels from the top left of the results list
+//! [[step]]
 //! files = { pattern = "x", folder = ".", replace = "y" }           # Replace in Files
 //! [[step]]
 //! window_size = [640, 480]        # resize the normal window (logical pixels)
@@ -38,7 +40,8 @@ use std::time::Duration;
 use anyhow::{Context as _, Result, bail};
 use birchpad_commands::{Invocation, Keystroke as KeymapKeystroke};
 use gpui_kit::{
-    AnyWindowHandle, App, AppContext as _, AsyncApp, Entity, Keystroke, Modifiers, Window, px, size,
+    AnyWindowHandle, App, AppContext as _, AsyncApp, Entity, InputEvent as _, Keystroke, Modifiers,
+    MouseButton, MouseDownEvent, MouseUpEvent, Window, point, px, size,
 };
 use serde::{Deserialize, Serialize};
 
@@ -74,6 +77,7 @@ struct Step {
     log_regex: bool,
     #[serde(default)]
     stop_results: bool,
+    click_result: Option<[f32; 2]>,
     report: Option<PathBuf>,
     window_size: Option<[u32; 2]>,
     maximize: bool,
@@ -102,6 +106,7 @@ struct Report {
     errors: Vec<String>,
     /// The rows of the search results panel, and the find panel's message.
     results: Vec<String>,
+    results_visible: bool,
     result_width: f32,
     status: Option<String>,
     log_notice: Option<String>,
@@ -326,6 +331,34 @@ fn perform(
     if step.maximize {
         window.zoom_window();
     }
+    if let Some([x, y]) = step.click_result {
+        let panel = workspace.read(cx).search_results.read(cx);
+        let bounds = panel.viewport();
+        let position = bounds.origin + point(px(x), px(y));
+        if !panel.visible || !bounds.contains(&position) {
+            bail!("click outside the results list: {position:?} in {bounds:?}");
+        }
+        window.dispatch_event(
+            MouseDownEvent {
+                position,
+                button: MouseButton::Left,
+                click_count: 1,
+                ..Default::default()
+            }
+            .to_platform_input(),
+            cx,
+        );
+        window.dispatch_event(
+            MouseUpEvent {
+                position,
+                button: MouseButton::Left,
+                click_count: 1,
+                ..Default::default()
+            }
+            .to_platform_input(),
+            cx,
+        );
+    }
     if let Some(keys) = &step.keys {
         let platform = birchpad_commands::Platform::current();
         for keystroke in KeymapKeystroke::parse_sequence(keys, platform)? {
@@ -454,6 +487,7 @@ fn report(workspace: &Entity<Workspace>, errors: Vec<String>, window: &Window, c
         errors,
         result_width: workspace.search_results.read(cx).horizontal_range(),
         results: workspace.search_results.read(cx).rows_text(),
+        results_visible: workspace.search_results.read(cx).visible,
         status: workspace.find_bar.read(cx).status_text(),
     }
 }
