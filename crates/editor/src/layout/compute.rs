@@ -29,6 +29,7 @@ impl EditorView {
         self.track_focus(window, cx);
         let settings = self.view_settings(cx);
         let text = self.text(cx).clone();
+        let document_version = self.buffer.read(cx).document_version();
         let metrics = metrics(&settings, window);
         let line_height = metrics.line_height;
         let cell = metrics.cell;
@@ -313,6 +314,8 @@ impl EditorView {
         }
 
         let mut layout = Layout {
+            document_version,
+            buffer: self.buffer.entity_id(),
             metrics,
             margins,
             text_bounds,
@@ -386,11 +389,11 @@ impl EditorView {
             self.wrap_job = None;
             return;
         }
-        let revision = self.buffer.read(cx).doc().revision();
+        let version = self.buffer.read(cx).document_version();
         if self
             .wrap_job
             .as_ref()
-            .is_some_and(|job| job.config == config && job.revision == revision)
+            .is_some_and(|job| job.matches(config, version))
         {
             return;
         }
@@ -400,11 +403,11 @@ impl EditorView {
                 .background_spawn(async move { DisplayMap::compute_rows(&snapshot, config) })
                 .await;
             this.update(cx, |view, cx| {
-                let current = view.buffer.read(cx).doc().revision();
+                let current = view.buffer.read(cx).document_version();
                 if view
                     .wrap_job
                     .as_ref()
-                    .is_some_and(|job| job.config == config && job.revision == current)
+                    .is_some_and(|job| job.matches(config, version) && current == version)
                 {
                     view.display.install(config, rows);
                     view.autoscroll = true;
@@ -417,7 +420,7 @@ impl EditorView {
         });
         self.wrap_job = Some(crate::view::WrapJob {
             config,
-            revision,
+            version,
             _task: task,
         });
     }

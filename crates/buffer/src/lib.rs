@@ -159,11 +159,20 @@ pub struct Backup {
     /// The file name in the backup folder.
     pub name: String,
     /// The revision the file holds; `None` until it is first written.
-    pub revision: Option<RevisionId>,
+    pub revision: Option<DocumentVersion>,
+}
+
+/// A text revision within this buffer, including replacement of the document on reload.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct DocumentVersion {
+    epoch: u64,
+    revision: RevisionId,
 }
 
 pub struct Buffer {
     doc: Document,
+    /// Replacing the whole Document resets its revision history, but not this epoch.
+    document_epoch: u64,
     path: Option<PathBuf>,
     /// The number of an untitled buffer: 1 for "new 1".
     untitled: Option<usize>,
@@ -174,6 +183,7 @@ pub struct Buffer {
     decode_changes: ByteChanges,
     file_read_only: bool,
     requested_read_only: bool,
+    forced_read_only: bool,
     /// The encoding the file was read in on request (Encoding > Encode in), if any.
     chosen_encoding: Option<Encoding>,
     loading: Option<Loading>,
@@ -203,6 +213,7 @@ impl Buffer {
     pub fn untitled(number: usize) -> Self {
         Self {
             doc: Document::new(),
+            document_epoch: 0,
             path: None,
             untitled: Some(number),
             title: None,
@@ -210,6 +221,7 @@ impl Buffer {
             decode_changes: ByteChanges::default(),
             file_read_only: false,
             requested_read_only: false,
+            forced_read_only: false,
             chosen_encoding: None,
             loading: None,
             marks: DocumentMarks::default(),
@@ -266,6 +278,19 @@ impl Buffer {
 
     pub fn doc(&self) -> &Document {
         &self.doc
+    }
+
+    /// Identity of the current text within this buffer, including reloads and disk appends.
+    pub fn document_version(&self) -> DocumentVersion {
+        DocumentVersion {
+            epoch: self.document_epoch,
+            revision: self.doc.revision(),
+        }
+    }
+
+    fn replace_document(&mut self, doc: Document) {
+        self.doc = doc;
+        self.document_epoch += 1;
     }
 
     /// The language chosen in the Language menu or with `-l`, if any.

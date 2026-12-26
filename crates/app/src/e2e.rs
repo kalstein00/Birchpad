@@ -15,6 +15,7 @@
 //! files = { pattern = "x", folder = ".", filters = "*.txt" }       # Find in Files
 //! [[step]]
 //! find_all = "x"                 # Find All in Current Document
+//! report = "submitted.json"      # optional report before returning to the event loop
 //! [[step]]
 //! click_result = [80, 50]        # logical pixels from the top left of the results list
 //! [[step]]
@@ -94,6 +95,7 @@ struct Report {
     /// The rows of the search results panel, and the find panel's message.
     results: Vec<String>,
     results_visible: bool,
+    result_width: f32,
     status: Option<String>,
 }
 
@@ -143,6 +145,9 @@ async fn run(
         if let Some(report_path) = &step.report {
             let errors = std::mem::take(&mut errors);
             let report = cx.update_window(window, |_, window, cx| {
+                if let Some(pattern) = &step.find_all {
+                    find_all(workspace, pattern, window, cx);
+                }
                 report(workspace, errors, window, cx)
             })?;
             let json = serde_json::to_string_pretty(&report)?;
@@ -159,15 +164,15 @@ async fn run(
     Ok(())
 }
 
-/// Waits for a frame or two, then until no document is still being read or written and no Find
-/// or Replace in Files runs (at most ten seconds): a save runs in the background, and a slow disk
-/// can take longer than a frame.
+/// Waits for a frame or two, then for document I/O and background searches to settle
+/// (at most ten seconds). A report in the submission step precedes this wait.
 async fn settle(window: AnyWindowHandle, workspace: &Entity<Workspace>, cx: &mut AsyncApp) {
     cx.background_executor().timer(SETTLE).await;
     for _ in 0..200 {
         let busy = cx.update_window(window, |_, _, cx| {
             let workspace = workspace.read(cx);
             workspace.files_running(cx)
+                || workspace.search_results.read(cx).running()
                 || workspace.all_views(cx).iter().any(|view| {
                     let buffer = view.read(cx).buffer.read(cx);
                     buffer.loading_progress().is_some() || buffer.is_saving()
@@ -339,6 +344,7 @@ fn report(workspace: &Entity<Workspace>, errors: Vec<String>, window: &Window, c
         tabs,
         active: active.and_then(|active| views.iter().position(|view| *view == active)),
         errors,
+        result_width: workspace.search_results.read(cx).horizontal_range(),
         results: workspace.search_results.read(cx).rows_text(),
         results_visible: workspace.search_results.read(cx).visible,
         status: workspace.find_bar.read(cx).status_text(),

@@ -78,8 +78,18 @@ pub(crate) enum Drag {
 /// A word wrap layout being computed in the background for a large document.
 pub(crate) struct WrapJob {
     pub(crate) config: LayoutConfig,
-    pub(crate) revision: RevisionId,
+    pub(crate) version: crate::buffer::DocumentVersion,
     pub(crate) _task: Task<()>,
+}
+
+impl WrapJob {
+    pub(crate) fn matches(
+        &self,
+        config: LayoutConfig,
+        version: crate::buffer::DocumentVersion,
+    ) -> bool {
+        self.config == config && self.version == version
+    }
 }
 
 /// What a view tells the workspace.
@@ -154,6 +164,12 @@ pub struct EditorView {
     pub layout: Option<Layout>,
     /// Lines targeted by the current right-click: a whole selection or just the clicked row.
     pub git_context_lines: Option<(ByteRange<usize>, bool)>,
+    /// Misspelled word actually clicked, independent of the caret or preserved selection.
+    pub spell_context_word: Option<(
+        gpui_kit::EntityId,
+        birchpad_buffer::DocumentVersion,
+        ByteRange<usize>,
+    )>,
     pub(crate) highlight_cache: Option<layout::HighlightCache>,
     pub(crate) csv_columns: Option<layout::csv_columns::Cache>,
     /// Occurrences of the selected word around the visible text.
@@ -211,6 +227,8 @@ impl EditorView {
             BufferEvent::Reloaded {
                 previous: Some(previous),
             } => {
+                this.wrap_job = None;
+                this.tag_match = None;
                 this.csv_columns = None;
                 this.follow_reload(previous, cx);
             }
@@ -226,6 +244,8 @@ impl EditorView {
                 this.fold_cache = None;
                 // A new document starts its revisions over.
                 this.smart_highlight = None;
+                this.wrap_job = None;
+                this.tag_match = None;
                 this.csv_columns = None;
                 this.sync_hidden(cx);
                 this.selection = Selection::point(0);
@@ -297,6 +317,7 @@ impl EditorView {
             blink: Task::ready(()),
             layout: None,
             git_context_lines: None,
+            spell_context_word: None,
             highlight_cache: None,
             csv_columns: None,
             smart_highlight: None,
@@ -394,6 +415,20 @@ impl EditorView {
         self.collapsed.set_lines(&text, state.collapsed);
         self.autoscroll = false;
         cx.notify();
+    }
+
+    /// A pending layout without scheduling a wall-clock race in the test.
+    #[cfg(feature = "test-support")]
+    pub fn wrap_matcher_for_test(
+        config: LayoutConfig,
+        version: crate::buffer::DocumentVersion,
+    ) -> impl Fn(LayoutConfig, crate::buffer::DocumentVersion) -> bool {
+        let job = WrapJob {
+            config,
+            version,
+            _task: Task::ready(()),
+        };
+        move |config, version| job.matches(config, version)
     }
 
     /// The last frame's layout.

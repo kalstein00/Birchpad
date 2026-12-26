@@ -117,6 +117,31 @@ fn selection(workspace: &Entity<Workspace>, cx: &mut VisualTestContext) -> (usiz
 }
 
 #[gpui_kit::test]
+fn late_file_progress_cannot_overwrite_a_completed_document_search(cx: &mut TestAppContext) {
+    use birchpad::search_results::{FileResults, ResultLocation};
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("a.txt");
+    fs::write(&path, "foo").unwrap();
+    let (workspace, cx) = open_workspace(cx);
+    search_files(&workspace, "foo", dir.path(), "*.txt", cx);
+    // Finish a newer group before the event loop can deliver the directory listing.
+    workspace.update_in(cx, |ws, window, cx| {
+        ws.find_in_files(window, cx);
+        ws.search_results.update(cx, |p, cx| {
+            let file = FileResults::new(ResultLocation::File(path), "current".into(), vec![], 0);
+            let token = p.begin("absent", file, cx);
+            assert_eq!(p.finish(&token, None, cx), Some(0));
+        });
+        ws.report(Some("Find All: 0 hits".into()), true, cx);
+    });
+    cx.run_until_parked();
+    assert_eq!(status(&workspace, cx).as_deref(), Some("Find All: 0 hits"));
+    let shown = rows(&workspace, cx);
+    assert!(shown[0].starts_with("Search \"absent\""));
+    assert!(shown[1].starts_with("Search \"foo\""));
+}
+
+#[gpui_kit::test]
 fn finds_in_the_files_that_the_filters_take(cx: &mut TestAppContext) {
     let dir = tempfile::tempdir().unwrap();
     fs::write(dir.path().join("a.txt"), "foo\nbar").unwrap();
@@ -485,4 +510,75 @@ fn typing_a_directory_overrides_following_a_saved_document(cx: &mut TestAppConte
         Some("Find in Files: 1 hit in 1 file of 1 searched")
     );
     assert_eq!(path(cx), shown(source.path()));
+}
+
+#[gpui_kit::test]
+fn forbidden_replacement_never_prompts_or_writes(cx: &mut TestAppContext) {
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("a.txt");
+    fs::write(&file, "a").unwrap();
+    let (w, cx) = open_workspace(cx);
+    search_files(&w, "a", dir.path(), "*", cx);
+    for forbidden in [true, false] {
+        cx.update(|_, cx| {
+            let state = cx.global_mut::<AppState>();
+            state.full_read_only = !forbidden;
+            state.saving_forbidden = forbidden;
+        });
+        act(&w, FindBarEvent::ReplaceInFiles, cx);
+        cx.run_until_parked();
+        assert!(!cx.has_pending_prompt());
+        assert_eq!(fs::read(&file).unwrap(), b"a");
+    }
+}
+
+#[gpui_kit::test]
+fn stopping_after_listing_prevents_open_and_closed_edits(cx: &mut TestAppContext) {
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("a.txt");
+    let closed = dir.path().join("b.txt");
+    fs::write(&file, "a").unwrap();
+    fs::write(&closed, "a").unwrap();
+    let (w, cx) = open_workspace(cx);
+    open(&w, &file, cx);
+    search_files(&w, "a", dir.path(), "*", cx);
+    let (tx, rx) = futures::channel::oneshot::channel();
+    w.update(cx, |w, _| w.pause_after_listing = Some(rx));
+    act(&w, FindBarEvent::ReplaceInFiles, cx);
+    cx.simulate_prompt_answer("Replace");
+    cx.run_until_parked();
+    act(&w, FindBarEvent::StopFiles, cx);
+    tx.send(()).unwrap();
+    cx.run_until_parked();
+    assert_eq!(active_text(&w, cx), "a");
+    assert_eq!(fs::read(closed).unwrap(), b"a");
+    assert!(!w.read_with(cx, |w, cx| w.files_running(cx)));
+}
+
+#[gpui_kit::test]
+fn a_hard_link_is_replaced_once_and_uses_its_open_buffer(cx: &mut TestAppContext) {
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("a.txt");
+    let alias = dir.path().join("b.txt");
+    fs::write(&file, "a").unwrap();
+    fs::hard_link(&file, &alias).unwrap();
+    let (w, cx) = open_workspace(cx);
+    let replace = |mask: &str, cx: &mut VisualTestContext| {
+        search_files(&w, "a", dir.path(), mask, cx);
+        w.update_in(cx, |w, win, cx| {
+            w.find_bar
+                .update(cx, |bar, cx| bar.replace_input_for_tests("aa", win, cx))
+        });
+        act(&w, FindBarEvent::ReplaceInFiles, cx);
+        cx.simulate_prompt_answer("Replace");
+        cx.run_until_parked();
+    };
+    replace("*.txt", cx);
+    assert_eq!(fs::read(&file).unwrap(), b"aa");
+    open(&w, &file, cx);
+    open(&w, &alias, cx);
+    assert_eq!(tab_names(&w, cx).len(), 1);
+    replace("b.txt", cx);
+    assert_eq!(active_text(&w, cx), "aaaa");
+    assert_eq!(fs::read(alias).unwrap(), b"aa");
 }
