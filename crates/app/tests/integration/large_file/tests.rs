@@ -331,7 +331,7 @@ fn opening_another_file_keeps_the_pending_log_out_of_backups(cx: &mut TestAppCon
         ["new 1", "pending.log", "other.txt"]
     );
     workspace.update_in(cx, |workspace, _, cx| {
-        workspace.write_snapshot_now(cx);
+        workspace.write_snapshot_now(cx).unwrap();
         assert!(
             workspace.all_views(cx)[0]
                 .read(cx)

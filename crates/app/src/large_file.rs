@@ -76,7 +76,7 @@ impl Workspace {
         cx: &mut Context<Self>,
     ) -> Option<Entity<EditorView>> {
         let path = std::path::absolute(&path).unwrap_or(path);
-        if self.saves.contains(&path) {
+        if self.pending_writes.contains(&path) {
             birchpad_ui::report_error(&anyhow::anyhow!("{}", t!("large-file.saving")), window, cx);
             return None;
         }
@@ -101,7 +101,7 @@ impl Workspace {
                 buffer.clone(),
                 view.downgrade(),
                 self.find_bar.clone(),
-                self.saves.clone(),
+                self.pending_writes.clone(),
                 window,
                 cx,
             )

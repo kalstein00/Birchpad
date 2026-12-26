@@ -399,9 +399,12 @@ impl Workspace {
         AppState::remove_recent(&path, cx);
         let options = AppState::global(cx).load_options(None);
         // -fullReadOnly: every file read-only.
-        let read_only = read_only || AppState::global(cx).full_read_only;
         #[cfg(windows)]
-        if !read_only && !self.admin_editor && !AppState::global(cx).saving_forbidden {
+        if !read_only
+            && !AppState::global(cx).full_read_only
+            && !self.admin_editor
+            && !AppState::global(cx).saving_forbidden
+        {
             Self::offer_admin_open(path.clone(), window, cx);
         }
         let buffer = cx.new(|cx| Buffer::open(path, options, read_only, cx));
@@ -481,12 +484,22 @@ impl Workspace {
     }
 
     pub fn view_for_path(&self, path: &Path, cx: &App) -> Option<Entity<EditorView>> {
-        self.all_views(cx).into_iter().find(|view| {
-            let buffer = view.read(cx).buffer.read(cx);
-            buffer.path() == Some(path)
+        let views = self.all_views(cx);
+        if let Some(exact) = views.iter().find(|v| {
+            let buffer = v.read(cx).buffer.read(cx);
+            buffer.path().or_else(|| buffer.log_source()) == Some(path)
+        }) {
+            return Some(exact.clone());
+        }
+        let key = birchpad_io::file_key(path);
+        views.into_iter().find(|v| {
+            let buffer = v.read(cx).buffer.read(cx);
+            buffer
+                .log_source()
+                .is_some_and(|source| birchpad_io::same_source(source, path))
                 || buffer
-                    .log_source()
-                    .is_some_and(|source| birchpad_io::same_source(source, path))
+                    .path()
+                    .is_some_and(|p| birchpad_io::file_key(p) == key)
         })
     }
 
@@ -528,6 +541,9 @@ impl Workspace {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        if AppState::global(cx).full_read_only {
+            buffer.update(cx, |buffer, cx| buffer.force_read_only(cx));
+        }
         let subscription = cx.subscribe_in(buffer, window, Self::on_buffer_event);
         self.buffer_subscriptions
             .insert(buffer.entity_id(), subscription);

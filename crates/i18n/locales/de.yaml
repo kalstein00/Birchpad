@@ -1387,6 +1387,7 @@ preferences:
   language-its-id-python-rust-text: "Sprache (ihre ID: python, rust, text)"
   language-servers: "Sprachserver"
   languages-checked-together: "Gemeinsam geprüfte Sprachen"
+  languages-checked-together-help: "Gib die Kennungen installierter Wörterbücher durch Kommas getrennt ein, z. B. en_US, ru_RU. Ist das Feld leer, wird nur die unter Plugins > Rechtschreibprüfung ausgewählte Sprache geprüft; andernfalls genügt ein Treffer in einem der angegebenen Wörterbücher."
   languages-hidden-from-the-menu-ids: "Im Menü verborgene Sprachen (Kennungen)"
   large: "Groß"
   large-file-limit-mb: "Grenze für große Dateien (MB)"
@@ -1470,6 +1471,8 @@ preferences:
   right-margin-mm: "Rechter Rand (mm)"
   schemes-of-one-s-own: "Eigene Schemata"
   scrollback-lines: "Zeilen im Verlauf"
+  terminal-font-family-empty-for-editor-font: "Terminalschrift (leer: Editorschrift)"
+  terminal-font-size-0-for-editor-size: "Terminalschriftgröße (0: Editorgröße)"
   scrolling-beyond-the-last-line: "Über die letzte Zeile hinaus scrollen"
   search-engine: "Suchmaschine"
   search-on-internet-with: "Im Internet suchen mit"
@@ -1904,6 +1907,9 @@ tools:
   spell:
     cannot-read: "{path} kann nicht gelesen werden: {error}"
     does-not-read: "das Wörterbuch ist nicht lesbar: {reason}"
+    unsupported-encoding: "nicht unterstützte Wörterbuchkodierung {encoding} in {path}"
+    invalid-encoding: "ungültige Wörterbuchdaten in der Kodierung {encoding} in {path}"
+    unsupported-flags: "nicht unterstütztes Flag-Format im Wörterbuch {path} ({encoding})"
   treat-each-line-as-a-separate-string: "Jede Zeile als eigene Zeichenkette behandeln"
   xml:
     no-root: "das Dokument hat keinen Wurzelknoten"

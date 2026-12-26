@@ -619,8 +619,12 @@ fn changed_log_can_be_refreshed_after_a_failed_retry() {
     }
 }
 
+// Each portable installation still uses the same system clipboard.
+static CLIPBOARD: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
 #[test]
 fn log_find_copies_the_wrapped_selection_in_both_directions() {
+    let _clipboard = CLIPBOARD.lock().unwrap_or_else(|err| err.into_inner());
     let install = Install::new();
     fs::write(
         install.path("search.log"),
@@ -638,13 +642,17 @@ fn log_find_copies_the_wrapped_selection_in_both_directions() {
         args = { text = "한💡", match-case = true, backward = true, wrap = true }
         [[step]]
         command = "edit.copy"
+        [[step]]
         expect_clipboard = "한💡"
+        [[step]]
         report = "last.json"
         [[step]]
         command = "search.find-next"
         [[step]]
         command = "edit.copy"
+        [[step]]
         expect_clipboard = "한💡"
+        [[step]]
         report = "first.json"
         [[step]]
         command = "search.find-text"
@@ -665,6 +673,7 @@ fn log_find_copies_the_wrapped_selection_in_both_directions() {
 
 #[test]
 fn log_find_all_navigates_beyond_two_gibibytes() {
+    let _clipboard = CLIPBOARD.lock().unwrap_or_else(|err| err.into_inner());
     use std::io::{Seek, SeekFrom, Write};
     let install = Install::new();
     let mut file = fs::File::create(install.path("results.log")).unwrap();
@@ -683,7 +692,9 @@ fn log_find_all_navigates_beyond_two_gibibytes() {
         command = "search.next-result"
         [[step]]
         command = "edit.copy"
+        [[step]]
         expect_clipboard = "foo"
+        [[step]]
         report = "far.json"
         [[step]]
         command = "search.previous-result"
@@ -717,6 +728,7 @@ fn quick_print_rejects_a_log_and_exits_without_a_quit_command() {
 
 #[test]
 fn protected_log_opens_beside_unsaved_work() {
+    let _clipboard = CLIPBOARD.lock().unwrap_or_else(|err| err.into_inner());
     let install = Install::new();
     fs::write(install.path("neighbor.txt"), "original").unwrap();
     fs::write(install.path("sample.log"), "sample needle").unwrap();
@@ -736,6 +748,7 @@ fn protected_log_opens_beside_unsaved_work() {
         command = "edit.select-all"
         [[step]]
         command = "edit.copy"
+        [[step]]
         expect_clipboard = "sample needle"
         [[step]]
         command = "edit.cut"
@@ -1215,6 +1228,7 @@ fn assert_window_size_matches(actual: &Value, before: &Value) {
 
 #[test]
 fn log_regex_rejects_unsafe_queries_then_recovers_and_wraps() {
+    let _clipboard = CLIPBOARD.lock().unwrap_or_else(|err| err.into_inner());
     let install = Install::new();
     fs::write(
         install.path("regex.log"),
@@ -1260,11 +1274,13 @@ fn log_regex_rejects_unsafe_queries_then_recovers_and_wraps() {
         args = { text = 'row\d', mode = "regex", match-case = true, backward = true, wrap = true }
         [[step]]
         command = "edit.copy"
+        [[step]]
         expect_clipboard = "row9"
         [[step]]
         command = "search.find-next"
         [[step]]
         command = "edit.copy"
+        [[step]]
         expect_clipboard = "row1"
         [[step]]
         find_all = 'row\d'

@@ -81,7 +81,9 @@ pub fn replace_in_file_if(
     can_write: impl FnOnce() -> bool,
 ) -> Result<usize, Skipped> {
     let loaded = read_for_search(path, ansi)?;
-    let replacements = searcher.replacements(&loaded.text, 0..loaded.text.len(), template);
+    let replacements = searcher
+        .try_replacements(&loaded.text, 0..loaded.text.len(), template)
+        .map_err(|_| Skipped::Failed)?;
     if replacements.is_empty() {
         return Ok(0);
     }
@@ -99,8 +101,7 @@ pub fn replace_in_file_if(
     ChangeSet::from_edits(&text, edits)
         .expect("matches do not overlap")
         .apply(&mut text);
-    let bytes = crate::encode(&text, loaded.format.encoding, loaded.format.bom)
-        .map_err(|_| Skipped::NotExact)?;
+    let bytes = crate::encode_document(&text, loaded.format).map_err(|_| Skipped::NotExact)?;
     if !can_write() {
         return Err(Skipped::ReadOnly);
     }

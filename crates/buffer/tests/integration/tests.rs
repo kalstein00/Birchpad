@@ -54,6 +54,17 @@ fn type_at(buffer: &Entity<Buffer>, pos: usize, typed: &str, cx: &mut TestAppCon
 }
 
 #[gpui_kit::test]
+fn equal_length_log_pages_have_distinct_document_versions(cx: &mut TestAppContext) {
+    let buffer = cx.new(|_| Buffer::log("example.log".into()));
+    buffer.update(cx, |buffer, cx| {
+        buffer.show_log_page("wlak", cx);
+        let first = buffer.document_version();
+        buffer.show_log_page("walk", cx);
+        assert_ne!(first, buffer.document_version());
+    });
+}
+
+#[gpui_kit::test]
 fn log_pages_cannot_be_edited_or_made_writable(cx: &mut TestAppContext) {
     init(cx);
     let buffer = cx.new(|_| Buffer::log("example.log".into()));

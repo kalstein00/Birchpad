@@ -1295,6 +1295,12 @@ as revision 1 did (105 drawn). With ELK it draws 67. What it showed:
 
 - [x] Multi-select and copy search result lines (Ctrl/Cmd-click, Shift-click, Ctrl/Cmd+A/C),
       including folded results when selecting all ([#112](https://github.com/SecurityTrip/Birchpad/issues/112)).
+- [x] Respect Hunspell dictionary encodings and Cyrillic capitalization, add spelling actions
+      to the editor context menu, explain combined languages, and expand the dictionary catalog
+      ([#120](https://github.com/SecurityTrip/Birchpad/issues/120), [ADR 0087](adr/0087-spelling-dictionaries-and-context-menu.md)).
+
+- [x] Independent terminal font family and size, with live grid resizing and editor-font
+      defaults ([#124](https://github.com/SecurityTrip/Birchpad/issues/124), [ADR 0089](adr/0089-terminal-typography.md)).
 
 ### Release 1.0.0
 
